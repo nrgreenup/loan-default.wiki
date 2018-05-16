@@ -8,7 +8,12 @@ _Introductory Information_
 _Data Cleaning and Analysis_   
 [Exploratory Analyses](#exploratory-analyses)   
 [Data Cleaning](#data-cleaning)   
-[Logistic Regression](#logistic-regression-classification-models)
+[Logistic Regression](#logistic-regression-classification-models)   
+[Random Forests](#random-forest-classification-models)   
+   
+_Concluding Remarks and Information_   
+[Limitations and Suggestions for Further Analysis](#limitations-and-further-analysis)
+
 ## Introduction
 In this report, I build logistic regression and random forest classification models to predict loan default. I also examine returns on investment as a function of a few key predictors. I find that the logistic regression model slightly outperforms the random forest model with respect to predictive ability. I conclude by discussing the strengths and weaknesses of the discussed models and highlight other pertinent variables that might be used to build a better predictive model. 
 
@@ -220,3 +225,10 @@ auc(ROC4)
 Area under the curve: 0.7208
 ```
 <img src="https://github.com/nrgreenup/loan-default/blob/master/graphs/graph-ROC_model4" width="500">
+
+### Random Forest Classification Models   
+**COMING SOON**
+
+## Concluding Remarks and Information
+### Limitations and Further Analysis
+**COMING SOON**
