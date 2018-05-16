@@ -88,3 +88,13 @@ loan_data_vars_interested <- loan_data_paidORdefault %>% select(one_of(vars_inte
 ```
 
 ### Logistic Regression Classification Models
+I begin by subsetting the data into training and testing sets. I use 75% of the observations for training models and reserve 25% of the observations for testing these same models, setting a seed to ensure reproducibility. In doing so, I can evaluate the "out-of-sample" predictive performance of each model.
+```{r}
+loan_clean <- read.csv("loan_data_cleaned.csv")
+set.seed(123)
+n <- nrow(loan_clean)
+train_size <- round(0.75 * n)
+train_indices <- sample(1:n, train_size)
+train <- loan_clean[train_indices,]
+test <- loan_clean[- train_indices,]
+```
