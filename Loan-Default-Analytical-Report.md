@@ -298,8 +298,6 @@ RF_acc <- ggplot(acc, aes(x= 2:8, y = acc)) +
                y = "Model Accuracy") +
           theme(plot.title = element_text(hjust = 0.5))
 
-https://github.com/nrgreenup/loan-default/blob/master/graphs/graph-ROI_density.png
-
 print(as.list(acc))
 $acc
 [1] 0.7326625 0.7301153 0.7291600 0.7289053 0.7280774 0.7293511 0.7294784
