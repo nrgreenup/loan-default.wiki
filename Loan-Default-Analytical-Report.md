@@ -9,7 +9,8 @@ _Data Cleaning and Analysis_
 [Exploratory Analyses](#exploratory-analyses)   
 [Data Cleaning](#data-cleaning)   
 [Logistic Regression](#logistic-regression-classification-models)   
-[Random Forests](#random-forest-classification-models)   
+[Random Forest](#random-forest-classification-models)   
+[Return on Investment](#return-on-investment)
    
 _Concluding Remarks and Information_   
 [Limitations and Suggestions for Further Analysis](#limitations-and-further-analysis)
@@ -250,11 +251,78 @@ summary(margins4)
 ```
 
 ### Random Forest Classification Models   
-**COMING SOON**
+I also consider a random forest classifier of loan default. I specify the training and testing subsets using the same observations indices from the logistic regression model, keeping only those variables included in Model4. 
+```{r}
+vars_RF <- c("status_bin", "term", "sub_grade_num", "emp_length_num", 
+             "installment", "revol_util", "dti", "delinq_2yrs", "taxliens_bin", 
+             "home_ownership", "tot_cur_bal", "addr_state",
+             "num_accts_ever_120_pd", "application_type", "revol_util")
+train_RF <- select(train, one_of(vars_RF))
+train_RF <- na.omit(train_RF)
+test_RF <- select(test, one_of(vars_RF))
+test_RF <- na.omit(test_RF)
+```
+I specify a random forest model using default parameter specification, which defaults to 3 variables random sampled at each split (_mtry_ paramter = 3). The error rate is approximately 27.22%.
+```{r}
+set.seed(1)
+RFdef <- randomForest(factor(status_bin) ~ . , data = train_RF)
+RFdef
+
+randomForest(formula = factor(status_bin) ~ ., data = train_RF) 
+               Type of random forest: classification
+               Number of trees: 500
+No. of variables tried at each split: 3
+OOB estimate of  error rate: 27.22%
+
+Confusion matrix:
+      0    1 class.error
+0 30868 3323  0.09718932
+1  9545 3534  0.72979586
+```
+
+I use a `for` loop to test alternative specifications of the _mtry_ parameter. The most accurate model is that where the _mtry_ parameter is set to 2. The accuracy of this model is 73.26%, which is _just barely_ below the accuracy of the M4 logistic regression model.
+```{r} 
+set.seed(28)
+acc <- c()
+for (i in 2:8) {
+  RFmtry_i <- randomForest(factor(status_bin) ~ . , data = train_RF, mtry = i)
+  RFmtry_i_pred <- predict(RFmtry_i, test_RF, type = "class")
+  acc[i-1] = mean(RFmtry_i_pred == test_RF$status_bin)
+}
+
+acc <- as.data.frame(acc)
+RF_acc <- ggplot(acc, aes(x= 2:8, y = acc)) + 
+          geom_point(col = "red") +
+          labs(title = "Accuracy of Random Forest Model by mtry Parameter Value",
+               x = "mtry Parameter Value",
+               y = "Model Accuracy") +
+          theme(plot.title = element_text(hjust = 0.5))
+
+https://github.com/nrgreenup/loan-default/blob/master/graphs/graph-ROI_density.png
+
+print(as.list(acc))
+$acc
+[1] 0.7326625 0.7301153 0.7291600 0.7289053 0.7280774 0.7293511 0.7294784
+```
+
+<img src="https://github.com/nrgreenup/loan-default/blob/master/graphs/graph-RF_accuracy.png" width="500">
+
+### Return on Investment
+One of the fundamental considerations a bank must consider when deciding whether to approve a loan is whether the loan will provide a solid return on investment (ROI). The last set of analyses I perform for this project considers ROI as a function of a handful of key explanatory variables. First, I consider the distribution of ROI. It exhibits strong negative skew. Because the mean ROI will be heavily influenced by influential low-end outliers (i.e. those with a ROI near -100%), I also examine median ROI.   
+<img src="https://github.com/nrgreenup/loan-default/blob/master/graphs/graph-ROI_density.png" width="500">
+
+When looking at ROI by borrower grade, only borrower grade "A" has a mean ROI that is positive. This is unsurprising for two reasons. First, because means are affected significantly by outliers, the numerous low-end values for the lower borrower grades (e.g. "F" and "G") bring down the mean ROI for those groups significantly. Second, because the data doesn't look at loans that are "current", the mean ROI shown here is going to be lower than it perhaps actually is. Many loans that are "current" will eventually become "fully paid", which would increase mean ROI. 
+
+However, median income shows a positive ROI for borrower grades "A" to "E". When looking at mean and median ROI in tandem, it is clear that a financial institution is most likely to see a positive ROI when the borrower has a higher grade. This is wholly unsurprising.
+
+<img src="https://github.com/nrgreenup/loan-default/blob/master/graphs/graph-meanROI_by_grade.png" width="300"> <img src="https://github.com/nrgreenup/loan-default/blob/master/graphs/graph-medianROI_by_grade.png" width="300">
+
+When looking at loan term, we see that mean ROI is negative for both 36 and 60 month loans, whereas median ROI is positive for both loan terms. Perhaps more importantly, both mean and median ROI is higher for 36 month loans. This suggests that, all else equal, a financial institution can be more confident in a strong ROI on shorter-term loans.
+
+<img src="https://github.com/nrgreenup/loan-default/blob/master/graphs/graph-meanROI_by_term.png" width="300"> <img src="https://github.com/nrgreenup/loan-default/blob/master/graphs/graph-medianROI_by_term.png" width="300">
 
 ## Concluding Remarks and Information
 ### Limitations and Further Analysis
 Both the logistic regression and random forest classification models perform better than would a model with no information. That said, the covariates in the models presented above only contain characteristics about the loan applicant. Thus, it is important to consider what other information might improve upon these models further. There are two categories of information that would prove valuable here. First, macroeconomic conditions are likely a significant driver of loan default. Default rates, for instance, are certainly higher in times of economic hardship than they are in times of economic prosperity. Thus, analyses that further consider the role of macroeconomic factors beyond the loan applicant's control are likely to perform better than the one presented here. For instance, an ARIMA model of loan default rates with measures of real or perceived national economic health as exogenous predictors (e.g. unemployment rate or consumer confidence index) would shed light on the role of external factors' influence on loan default rates.
 
 Additionally, a better predictive model would consider additional sociodemographic characteristics. Of course, it is unlawful to use certain demographic characteristics (e.g. age, race, gender) as the basis for granting a loan or determining interest rates. Nevertheless, other characteristics might be pertinent. For instance, the above models include the applicant's state of residence. A more refined measure of geographic location, such as zip code, might bring to light other important considerations.
-
