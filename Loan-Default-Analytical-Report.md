@@ -226,9 +226,35 @@ Area under the curve: 0.7208
 ```
 <img src="https://github.com/nrgreenup/loan-default/blob/master/graphs/graph-ROC_model4" width="500">
 
+Though the purpose of the logistic regression models is prediction, it is informative to consider the effects of specific covariates in M4. I do so by examining average marginal effects (AMEs). I compute AMEs using the `margins` package in R. The covariates with the largest influence are application type, home ownership status, tax liens, and loan term. For instance, we see that on average joint applications are approximately 9% less likely to default, individuals who have had a tax lien levied against them are roughly 6.9% more likely to default, and loans with 60 month terms are roughly 5.6% percent more likely to default than loans with 36 month terms.
+
+```{r}
+**AMEs for state of residence omitted for length**
+
+margins4 <-margins(model4, type = "response")
+summary(margins4)
+                    factor     AME     SE        z      p   lower   upper
+ application_typeJoint App -0.0895 0.0273  -3.2781 0.0010 -0.1431 -0.0360
+               delinq_2yrs  0.0124 0.0020   6.1021 0.0000  0.0084  0.0163
+                       dti  0.0042 0.0002  18.5344 0.0000  0.0038  0.0046
+            emp_length_num -0.0016 0.0005  -3.0645 0.0022 -0.0027 -0.0006
+         home_ownershipOWN  0.0303 0.0068   4.4429 0.0000  0.0169  0.0437
+        home_ownershipRENT  0.0492 0.0051   9.6067 0.0000  0.0392  0.0593
+               installment  0.0000 0.0000   4.3632 0.0000  0.0000  0.0001
+     num_accts_ever_120_pd  0.0022 0.0014   1.5162 0.1295 -0.0006  0.0050
+                revol_util  0.0007 0.0001   8.8611 0.0000  0.0006  0.0009
+             sub_grade_num  0.0147 0.0003  43.6586 0.0000  0.0140  0.0153
+              taxliens_bin  0.0685 0.0098   6.9817 0.0000  0.0493  0.0877
+            term 60 months  0.0555 0.0050  11.1684 0.0000  0.0457  0.0652
+               tot_cur_bal -0.0000 0.0000 -12.0445 0.0000 -0.0000 -0.0000
+```
+
 ### Random Forest Classification Models   
 **COMING SOON**
 
 ## Concluding Remarks and Information
 ### Limitations and Further Analysis
-**COMING SOON**
+Both the logistic regression and random forest classification models perform better than would a model with no information. That said, the covariates in the models presented above only contain characteristics about the loan applicant. Thus, it is important to consider what other information might improve upon these models further. There are two categories of information that would prove valuable here. First, macroeconomic conditions are likely a significant driver of loan default. Default rates, for instance, are certainly higher in times of economic hardship than they are in times of economic prosperity. Thus, analyses that further consider the role of macroeconomic factors beyond the loan applicant's control are likely to perform better than the one presented here. For instance, an ARIMA model of loan default rates with measures of real or perceived national economic health as exogenous predictors (e.g. unemployment rate or consumer confidence index) would shed light on the role of external factors' influence on loan default rates.
+
+Additionally, a better predictive model would consider additional sociodemographic characteristics. Of course, it is unlawful to use certain demographic characteristics (e.g. age, race, gender) as the basis for granting a loan or determining interest rates. Nevertheless, other characteristics might be pertinent. For instance, the above models include the applicant's state of residence. A more refined measure of geographic location, such as zip code, might bring to light other important considerations.
+
