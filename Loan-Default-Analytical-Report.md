@@ -98,3 +98,125 @@ train_indices <- sample(1:n, train_size)
 train <- loan_clean[train_indices,]
 test <- loan_clean[- train_indices,]
 ```
+I specify Model 1 (M1) using the training data where loan status is a function of the 12 covariates that I initially thought would be the most pertinent. With the exception of the dummy variable indicating whether the loan applicant had a prior bankruptcy, all covariates are statistically significant. However, it should be noted that the magnitude of some of the coefficients is quite small. Additionally, with the exception of "loan amount", the direction (+/-) of all coefficients is as one would expect. I suspect that the peculiar negative coefficient on loan amount is because of multicollinearity. Checking variance inflation factors (VIF) confirms this; loan amount is understandably highly correlated with installment amount and it appears (to a lesser degree) loan term.
+```{r}
+glm(formula = status_bin ~ term + sub_grade_num + emp_length_num + 
+    loan_amnt + installment + annual_inc + revol_util + total_acc + 
+    dti + delinq_2yrs + bankruptcy_bin + taxliens_bin, family = "binomial", 
+    data = train, na.action = na.exclude)
+
+Deviance Residuals: 
+    Min       1Q   Median       3Q      Max  
+-3.9024  -0.7940  -0.6049   1.0485   4.5267  
+
+Coefficients:
+                 Estimate Std. Error z value Pr(>|z|)    
+(Intercept)    -2.457e+00  5.187e-02 -47.366  < 2e-16 ***
+term 60 months  4.735e-01  6.269e-02   7.553 4.26e-14 ***
+sub_grade_num   8.030e-02  2.484e-03  32.330  < 2e-16 ***
+emp_length_num -1.504e-02  2.935e-03  -5.123 3.01e-07 ***
+loan_amnt      -3.756e-05  9.312e-06  -4.034 5.49e-05 ***
+installment     1.324e-03  2.960e-04   4.473 7.72e-06 ***
+annual_inc     -1.916e-06  3.061e-07  -6.260 3.85e-10 ***
+revol_util      3.041e-03  4.796e-04   6.342 2.27e-10 ***
+total_acc      -3.378e-03  9.985e-04  -3.383 0.000716 ***
+dti             2.204e-02  1.396e-03  15.795  < 2e-16 ***
+delinq_2yrs     6.557e-02  1.121e-02   5.847 5.01e-09 ***
+bankruptcy_bin  2.446e-02  3.222e-02   0.759 0.447747    
+taxliens_bin    3.860e-01  5.483e-02   7.040 1.92e-12 ***
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+    Null deviance: 55759  on 47269  degrees of freedom
+Residual deviance: 50959  on 47257  degrees of freedom
+  (2982 observations deleted due to missingness)
+AIC: 50985
+
+vif(model1)
+          term  sub_grade_num emp_length_num      loan_amnt    installment     annual_inc     revol_util 
+      7.663810       2.094198       1.021674      57.058218      48.372028       1.523804       1.120343 
+     total_acc            dti    delinq_2yrs bankruptcy_bin   taxliens_bin 
+      1.284792       1.256508       1.030566       1.054142       1.012880 
+```
+Based on the above, I specify Model 2 (M2) by removing the covariate for loan amount. I remove this covariate instead of installment amount because there is good reason to believe that installment payments would be more relevant for predicting loan default. It is not just the principal loan amount that should matter, but the month-to-month payments on the principal loan _plus_ interest payments. VIFs for M2 are all at an acceptable level.
+
+I next evaluate the performance of M2 by computing its confusion matrix, using 0.5 as the cut-point for predictions. The model performs slightly better than a model with no information. While the model accurately predicts those that repay their loans relatively well, it misclassifies many defaulted loans as loans that are paid off. In general, the model predicts higher loan repayment rates than is actually observed in the data; whereas there were 4,438 observed "defaults" in the test data, M2 only predicts 1,442 defaults.
+ 
+```{r}
+model2_test_prob <- predict(model2, test, type = "response")
+model2_test_pred <- as.factor(ifelse(model2_test_prob > 0.5 , 1 , 0))
+confusionMatrix(data = model2_test_pred, factor(test$status_bin))
+          Reference
+Prediction     0     1
+         0 10633  3628
+         1   632   810                                        
+               Accuracy : 0.7287          
+                 95% CI : (0.7217, 0.7357)
+    No Information Rate : 0.7174          
+    P-Value [Acc > NIR] : 0.0007957  
+```
+I proceed by specifying Model 3 (M3) adding in more covariates that may be relevant, such as home ownership (mortgage, rent, own) and application type (individual or joint). This additional model highlights more important predictors, such as those previously mentioned.
+```{r}
+model3 <- glm(status_bin ~ term + sub_grade_num + emp_length_num + 
+                           installment + annual_inc + revol_util + total_acc + dti +
+                           delinq_2yrs + bankruptcy_bin + taxliens_bin + home_ownership +
+                           tot_cur_bal + addr_state + num_accts_ever_120_pd + 
+                           application_type + inq_last_12m,
+                           data = train , family = "binomial", na.action = na.exclude)
+
+**MODEL SUMMARY OMITTED DUE TO LENGTH**
+
+Null deviance: 9561.2  on 7955  degrees of freedom
+Residual deviance: 8601.6  on 7890  degrees of freedom
+(42296 observations deleted due to missingness)
+AIC: 8733.6
+```
+I note, however, the pervasive pattern of missingness in this model. Further examination, using the below command, indicates that the variable for the number of credit inquires the applicant had in the 12 months preceding the loan application has tons of missing values. Roughly 83% of the values are missing for this variable. Because of how pervasive this missingness is, I am concerned that the data are missing not at random (MNAR). Conventional methods of handling missing data, such multiple imputation or full-information maximum likelihood, are only appropriate where data is either missing completely at random (MCAR) or missing at random (MAR) (see [Dong and Peng 2013](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3701793/)). Thus, I determine it is safer to proceed by dropping this covariate from analyses.
+
+```{r}
+sapply(loan_data_vars_interested, function(x) sum(is.na(x)))
+```
+
+I specify the final logistic regression model (M4) by removing the variable with significant missingness and other variables that are statistically significant but have tiny coefficient sizes. This allows me to specify the most parsimonious model wherein the model retains accuracy without becoming overly complex.
+```{r}
+model4 <- glm(status_bin ~ term + sub_grade_num + emp_length_num + 
+                           installment + revol_util + dti + delinq_2yrs +
+                           taxliens_bin + home_ownership + tot_cur_bal + 
+                           addr_state + num_accts_ever_120_pd + application_type,
+                           data = train , family = "binomial", na.action = na.exclude)
+
+** SOME OUTPUT OMITTED*
+
+Null deviance: 55759  on 47269  degrees of freedom
+Residual deviance: 50286  on 47208  degrees of freedom
+(2982 observations deleted due to missingness)
+AIC: 50410
+```
+First, I note that both M4 and M2 have the same sample sizes and that the AIC is significantly lower for M4 than M2. This is strong evidence that M4 is superior. Further, the confusion matrix indicates that M4 performs slightly better than M2.
+```{r}
+model4_test_prob <- predict(model4, test, type = "response")
+model4_test_pred <- as.factor(ifelse(model4_test_prob > 0.5 , 1 , 0))
+confusionMatrix(data = model4_test_pred, factor(test$status_bin))
+
+Confusion Matrix and Statistics
+          Reference
+Prediction     0     1
+         0 10602  3523
+         1   663   915                                         
+               Accuracy : 0.7334          
+                 95% CI : (0.7264, 0.7403)
+    No Information Rate : 0.7174          
+    P-Value [Acc > NIR] : 3.691e-06 
+```
+
+Examining the ROC curve, it is clear that M4 performs relatively well, but nonetheless misclassifies many loans. 
+```{r}
+ROC4 <- roc(test$status_bin, model4_test_prob)
+png("graph-ROC_model4")
+plot(ROC4, col = "red", main = " Model 4 ROC Curve")
+dev.off()
+
+auc(ROC4)
+Area under the curve: 0.7208
+```
+<img src="https://github.com/nrgreenup/loan-default/blob/master/graphs/graph-ROC_model4" width="500">
