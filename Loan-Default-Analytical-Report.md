@@ -13,6 +13,7 @@ _Data Cleaning and Analysis_
 [Return on Investment](#return-on-investment)
    
 _Concluding Remarks and Information_   
+[Summary of Findings](#summary-of-findings)   
 [Limitations and Suggestions for Further Analysis](#limitations-and-further-analysis)
 
 ## Introduction
@@ -49,9 +50,6 @@ table(loan_data_paidORdefault$loan_status, loan_data_paidORdefault$status_bin)
 ```
 
 We see that roughly 72 percent of loans in this subset are fully paid and 28 percent have defaulted.
-
-<img src="https://github.com/nrgreenup/loan-default/blob/master/graphs/graph-loan_status_distribution.png" width="500">
-
 ```{r}
 status_dist <- as.data.frame(loan_data_paidORdefault %>% 
                                group_by(status_bin) %>%
@@ -69,13 +67,15 @@ status_dist_graph <- ggplot(status_dist, aes(x = status_bin, y = count)) +
                              scale_fill_discrete(name = "Loan Status", labels = c("Paid", "Default"))
 ```
 
+<img src="https://github.com/nrgreenup/loan-default/blob/master/graphs/graph-loan_status_distribution.png" width="500">
+
 When first examining the data, there are a handful of variables for which a strong theoretical justification for their inclusion in models predicting loan default exists. For instance, one would expect loans with longer terms to be more likely to default because the amount of interest paid -- and thus total payments required to pay off the loan --increases as loan terms increase. Similarly, we would expect that as installment amount (the month-to-month payments required for the loan) increases, the likelihood of default would increase as well. Lastly, we would expect a borrower's grade or subgrade -- which are measures of creditworthiness -- to be a strong predictor of loan status.  Similar to the previous graph, using the `group_by` and `summarise` commands from the `dplyr` package and `ggplot2`, I examine each of these potential predictors in turn.
 
 As predicted, we see that loan term has a strong impact on the likelihood of default; roughly 41% of 60-month loans default, whereas only about 23% of 36-month loans do. Looking at the graph depicting loan default as a function of installment amount, we some variation. For the lowest 6 installment ranges, default rates range from roughly 23% to 32%. That said, the default rate for the highest installment range is about 57%. It should be noted that alternative specifications for the number of income ranges lead to a similar conclusion.
 
 <img src="https://github.com/nrgreenup/loan-default/blob/master/graphs/graph-status_by_term.png" width="300"> <img src="https://github.com/nrgreenup/loan-default/blob/master/graphs/graph-status_by_installment.png" width="300">
 
-As expected, borrower grade seems to have a large influence on the likelihood of default. Borrower's graded "A" (those with the most superior creditworthiness) default at the lowest rate and those graded "G" (those with the worst creditworthiness) are the most likely to default. Default rate rises in a roughly linear fashion as you move from "A" to "G". A similar trend is apparent when looking at borrower sub-grade, which is a more fine-tuned measure of creditworthiness. The least likely sub_grade to default is "A1", with default rate increasing as borrower creditworthiness gets worse. However, there is a bit of fluctuation evident; for instance, "G4" has a higher default rate than "G5". That said, both of these exploratory graphs indicate the importance of borrower creditworthiness as a predictor of loan default. 
+As expected, borrower grade seems to have a large influence on the likelihood of default. Borrower's graded "A" (those with the most superior creditworthiness) default at the lowest rate and those graded "G" (those with the worst creditworthiness) are the most likely to default. Default rate rises in a roughly linear fashion as you move from "A" to "G". A similar trend is apparent when looking at borrower sub-grade, which is a more fine-tuned measure of creditworthiness. The least likely sub-grade to default is "A1", with default rate increasing as borrower creditworthiness gets worse. However, there is a bit of fluctuation evident; for instance, "G4" has a higher default rate than "G5". That said, both of these exploratory graphs indicate the importance of borrower creditworthiness as a predictor of loan default. 
 
 <img src="https://github.com/nrgreenup/loan-default/blob/master/graphs/graph-status_by_grade.png" width="300"> <img src="https://github.com/nrgreenup/loan-default/blob/master/graphs/graph-status_by_subgrade.png" width="300">
 
@@ -146,7 +146,7 @@ vif(model1)
 ```
 Based on the above, I specify Model 2 (M2) by removing the covariate for loan amount. I remove this covariate instead of installment amount because there is good reason to believe that installment payments would be more relevant for predicting loan default. It is not just the principal loan amount that should matter, but the month-to-month payments on the principal loan _plus_ interest payments. VIFs for M2 are all at an acceptable level.
 
-I next evaluate the performance of M2 by computing its confusion matrix, using 0.5 as the cut-point for predictions. The model performs slightly better than a model with no information. While the model accurately predicts those that repay their loans relatively well, it misclassifies many defaulted loans as loans that are paid off. In general, the model predicts higher loan repayment rates than is actually observed in the data; whereas there were 4,438 observed "defaults" in the test data, M2 only predicts 1,442 defaults.
+I next evaluate the performance of M2 by computing its confusion matrix, using 0.5 as the cut-point for predictions. The model performs slightly better than a model with no information. While the model accurately predicts those that repay their loans relatively well, it misclassifies many defaulted loans as loans that are paid off. In general, the model predicts higher loan repayment rates than is actually observed in the data; whereas there were 4,438 observed defaults in the test data, M2 only predicts 1,442 defaults.
  
 ```{r}
 model2_test_prob <- predict(model2, test, type = "response")
@@ -191,7 +191,7 @@ model4 <- glm(status_bin ~ term + sub_grade_num + emp_length_num +
                            addr_state + num_accts_ever_120_pd + application_type,
                            data = train , family = "binomial", na.action = na.exclude)
 
-** SOME OUTPUT OMITTED*
+** SOME OUTPUT OMITTED**
 
 Null deviance: 55759  on 47269  degrees of freedom
 Residual deviance: 50286  on 47208  degrees of freedom
@@ -213,6 +213,10 @@ Prediction     0     1
                  95% CI : (0.7264, 0.7403)
     No Information Rate : 0.7174          
     P-Value [Acc > NIR] : 3.691e-06 
+                  Kappa : 0.1831          
+ Mcnemar's Test P-Value : < 2.2e-16                              
+            Sensitivity : 0.9411          
+            Specificity : 0.2062 
 ```
 
 Examining the ROC curve, it is clear that M4 performs relatively well, but nonetheless misclassifies many loans. 
@@ -227,7 +231,28 @@ Area under the curve: 0.7208
 ```
 <img src="https://github.com/nrgreenup/loan-default/blob/master/graphs/graph-ROC_model4" width="500">
 
-Though the purpose of the logistic regression models is prediction, it is informative to consider the effects of specific covariates in M4. I do so by examining average marginal effects (AMEs). I compute AMEs using the `margins` package in R. The covariates with the largest influence are application type, home ownership status, tax liens, and loan term. For instance, we see that on average joint applications are approximately 9% less likely to default, individuals who have had a tax lien levied against them are roughly 6.9% more likely to default, and loans with 60 month terms are roughly 5.6% percent more likely to default than loans with 36 month terms.
+Though M4 is the best performing model considered to this point, it does a poor job of predicting loan default. The model does a great job of accurately predicting loans that are fully paid off; about 94% of loans that are fully paid are predicted to be paid by the model. However, only about 21% of loans that are actually defaulted are predicted to be defaulted by the model. Thus, I also examine the logistic regression classifier using different cut-points for predicting loan default. For instance, classifying all loan applications with a default probability of at least 0.25 as "default" loans leads to a lower overall accuracy rate, but significantly increases the ability of the model to accurately predict loan default. Which cut-point to use should be determined by the lending organization's goals. If the lender wants to avoid high risk loans as much as possible, a lower threshold for predicting default should be used. While this would decrease the model's overall accuracy and increase the proportion of desirable loans improperly classified as defaults, it would much better allow the lender to avoid providing loans that would eventually default. For instance, using 0.25 as the threshold, the model accurately predicts 72% of defaulted loans as such -- much higher than the 21% predicted using 0.50 as the threshold.
+
+```{r}
+model5_test_prob <- predict(model4, test, type = "response")
+model5_test_pred <- as.factor(ifelse(model4_test_prob > 0.25 , 1 , 0))
+confusionMatrix(data = model5_test_pred, factor(test$status_bin))
+
+Confusion Matrix and Statistics
+          Reference
+Prediction    0    1
+         0 6839 1258
+         1 4426 3180                                        
+               Accuracy : 0.638           
+                 95% CI : (0.6305, 0.6456)
+    No Information Rate : 0.7174          
+    P-Value [Acc > NIR] : 1                                        
+                  Kappa : 0.2661          
+ Mcnemar's Test P-Value : <2e-16                                  
+            Sensitivity : 0.6071          
+            Specificity : 0.7165  
+```
+Lastly, though the purpose of the logistic regression models is prediction, it is informative to consider the effects of specific covariates in M4. I do so by examining average marginal effects (AMEs). I compute AMEs using the `margins` package in R. The covariates with the largest influence are application type, home ownership status, tax liens, and loan term. For instance, we see that on average joint applications are approximately 9% less likely to default, individuals who have had a tax lien levied against them are roughly 6.9% more likely to default, and loans with 60 month terms are roughly 5.6% percent more likely to default than loans with 36 month terms.
 
 ```{r}
 **AMEs for state of residence omitted for length**
@@ -250,8 +275,10 @@ summary(margins4)
                tot_cur_bal -0.0000 0.0000 -12.0445 0.0000 -0.0000 -0.0000
 ```
 
+
+
 ### Random Forest Classification Models   
-I also consider a random forest classifier of loan default. I specify the training and testing subsets using the same observations indices from the logistic regression model, keeping only those variables included in Model4. 
+I also consider a random forest classifier of loan default. I specify the training and testing subsets using the same observations indices from the logistic regression model, keeping only those variables included in Model 4. 
 ```{r}
 vars_RF <- c("status_bin", "term", "sub_grade_num", "emp_length_num", 
              "installment", "revol_util", "dti", "delinq_2yrs", "taxliens_bin", 
@@ -262,7 +289,7 @@ train_RF <- na.omit(train_RF)
 test_RF <- select(test, one_of(vars_RF))
 test_RF <- na.omit(test_RF)
 ```
-I specify a random forest model using default parameter specification, which defaults to 3 variables random sampled at each split (_mtry_ paramter = 3). The error rate is approximately 27.22%.
+I specify a random forest model using default parameter specification, which defaults to 3 variables random sampled at each split (_mtry_ parameter = 3). The error rate is approximately 27.22%.
 ```{r}
 set.seed(1)
 RFdef <- randomForest(factor(status_bin) ~ . , data = train_RF)
@@ -320,6 +347,9 @@ When looking at loan term, we see that mean ROI is negative for both 36 and 60 m
 <img src="https://github.com/nrgreenup/loan-default/blob/master/graphs/graph-meanROI_by_term.png" width="300"> <img src="https://github.com/nrgreenup/loan-default/blob/master/graphs/graph-medianROI_by_term.png" width="300">
 
 ## Concluding Remarks and Information
+### Summary of Findings
+Exploratory analyses brought to light a handful of covariates that are key predictors of loan default. Relevant predictors of loan default were used to build logistic regression and random forest classification models. Logistic regression performs slightly better than the random forest model, though the difference between the two models in terms of accuracy is marginal. Of note, the best logistic regression model does exceptionally well with respect to accurately predicting loans that are repaid, it does a poor job of predicting which loans will default. Using a lower threshold for predicting loan default -- such as classifying all loans with a 0.25 or greater probability of defaulting as defaults (instead of 0.50) -- addresses this shortcoming at the expense of overall model accuracy. The threshold used to classify loans as "paid" or "default" should be decided based on the interests of the lender. If the lender seeks to avoid loan defaults at all costs, a lower threshold will be used. In doing so, the total number of loans approved would be lower because loans would be given only to those indiviudals who the lender is most certain will repay their debt.
+
 ### Limitations and Further Analysis
 Both the logistic regression and random forest classification models perform better than would a model with no information. That said, the covariates in the models presented above only contain characteristics about the loan applicant. Thus, it is important to consider what other information might improve upon these models further. There are two categories of information that would prove valuable here. First, macroeconomic conditions are likely a significant driver of loan default. Default rates, for instance, are certainly higher in times of economic hardship than they are in times of economic prosperity. Thus, analyses that further consider the role of macroeconomic factors beyond the loan applicant's control are likely to perform better than the one presented here. For instance, an ARIMA model of loan default rates with measures of real or perceived national economic health as exogenous predictors (e.g. unemployment rate or consumer confidence index) would shed light on the role of external factors' influence on loan default rates.
 
