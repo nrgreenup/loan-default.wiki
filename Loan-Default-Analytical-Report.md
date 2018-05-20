@@ -278,60 +278,78 @@ summary(margins4)
 
 
 ### Random Forest Classification Models   
-I also consider a random forest classifier of loan default. I specify the training and testing subsets using the same observations indices from the logistic regression model, keeping only those variables included in Model 4. 
+I also consider a random forest classifier of loan default. In order to make the best use of the available data, I begin by removing variables that have more than 10% missing values. I also remove any factor variables with more than 32 levels, because R's random forest classifier cannot handle them. Functionally, this removes the variable for the applicant's state of residence. I then specify the training and testing sets for analysis.
 ```{r}
-vars_RF <- c("status_bin", "term", "sub_grade_num", "emp_length_num", 
-             "installment", "revol_util", "dti", "delinq_2yrs", "taxliens_bin", 
-             "home_ownership", "tot_cur_bal", "addr_state",
-             "num_accts_ever_120_pd", "application_type", "revol_util")
-train_RF <- select(train, one_of(vars_RF))
-train_RF <- na.omit(train_RF)
-test_RF <- select(test, one_of(vars_RF))
-test_RF <- na.omit(test_RF)
+loan_l10RF <- loan_clean[, ! colMeans(is.na(loan_clean) > 0.10)]
+extra_levels <- loan_l10RF %>% lapply(function(x){is.factor(x) == TRUE & nlevels(x) > 32})
+loan_dataRF <- loan_l10RF[, extra_levels == FALSE]
+
+nRF <- nrow(loan_dataRF)
+train_sizeRF <- round(0.75 * nRF)
+train_indicesRF <- sample(1:nRF, train_sizeRF)
+trainRF <- loan_dataRF[train_indicesRF,]
+testRF <- loan_dataRF[- train_indicesRF,]
 ```
-I specify a random forest model using default parameter specification, which defaults to 3 variables random sampled at each split (_mtry_ parameter = 3). The error rate is approximately 27.22%.
+I first specify a random forest model using default parameter specifications, which defaults to 4 variables randomly sampled at each split (_mtry_ parameter = 4). The error rate is approximately 27.45%.
 ```{r}
 set.seed(1)
-RFdef <- randomForest(factor(status_bin) ~ . , data = train_RF)
-RFdef
+RFdef <- randomForest(factor(status_bin) ~ . - loan_status - ROI - total_pymnt, 
+                      data = trainRF,
+                      importance = TRUE)
 
-randomForest(formula = factor(status_bin) ~ ., data = train_RF) 
+Output:
                Type of random forest: classification
-               Number of trees: 500
-No. of variables tried at each split: 3
-OOB estimate of  error rate: 27.22%
+                     Number of trees: 500
+No. of variables tried at each split: 4
 
+        OOB estimate of  error rate: 27.45%
 Confusion matrix:
       0    1 class.error
-0 30868 3323  0.09718932
-1  9545 3534  0.72979586
+0 33381 2607  0.07244081
+1 11186 3078  0.78421200
 ```
-
-I use a `for` loop to test alternative specifications of the _mtry_ parameter. The most accurate model is that where the _mtry_ parameter is set to 2. The accuracy of this model is 73.26%, which is _just barely_ below the accuracy of the M4 logistic regression model.
+I then implement a `for` loop to test alternative specifications of the _mtry_ parameter. The most accurate model is that where the _mtry_ parameter is set to 2. The accuracy of this model is 73.07%, which is _just barely_ below the accuracy of the M4 logistic regression model.
 ```{r} 
 set.seed(28)
 acc <- c()
-for (i in 2:8) {
-  RFmtry_i <- randomForest(factor(status_bin) ~ . , data = train_RF, mtry = i)
-  RFmtry_i_pred <- predict(RFmtry_i, test_RF, type = "class")
-  acc[i-1] = mean(RFmtry_i_pred == test_RF$status_bin)
+for (i in 2:6) {
+  RFmtry_i <- randomForest(factor(status_bin) ~ . - loan_status - ROI - total_pymnt, 
+                           data = trainRF,
+                           mtry = i)
+  RFmtry_i_pred <- predict(RFmtry_i, testRF, type = "class")
+  acc[i-1] = mean(RFmtry_i_pred == testRF$status_bin)
 }
 
 acc <- as.data.frame(acc)
-RF_acc <- ggplot(acc, aes(x= 2:8, y = acc)) + 
-          geom_point(col = "red") +
-          labs(title = "Accuracy of Random Forest Model by mtry Parameter Value",
-               x = "mtry Parameter Value",
-               y = "Model Accuracy") +
-          theme(plot.title = element_text(hjust = 0.5))
-
 print(as.list(acc))
 $acc
-[1] 0.7326625 0.7301153 0.7291600 0.7289053 0.7280774 0.7293511 0.7294784
+[1] 0.7307463 0.7298507 0.7272239 0.7269254 0.7269851
 ```
-
 <img src="https://github.com/nrgreenup/loan-default/blob/master/graphs/graph-RF_accuracy.png" width="500">
 
+Looking at the random forest model with the preferred specification, we can examine the variables with the highest importance. The most important variables include the total current debt balance of the borrower, borrower grade, and revolving credit balance. Interestingly, the random forest model shows that borrower annual income is one of the most important predictor variables; though income was significant in the logistic regression models, the magnitude of the coefficient was quite small.
+```{r}
+RF2 <- randomForest(factor(status_bin) ~ . - loan_status - ROI - total_pymnt, 
+                      data = trainRF,
+                      importance = TRUE,
+                      mtry = 2)
+impRF2 <- as.data.frame(importance(RF2))
+impRF2 <- cbind(var = row.names(impRF2), impRF2)
+impRF2 <- arrange(impRF2, desc(impRF2$MeanDecreaseAccuracy))
+head(impRF2, n = 10)
+
+                 var        0          1 MeanDecreaseAccuracy MeanDecreaseGini
+1        tot_cur_bal 39.50902  -6.732374             43.75773        1227.5412
+2              grade 32.80298  10.431093             43.19183         794.2698
+3          revol_bal 45.39792 -21.321011             39.43266        1166.0611
+4      sub_grade_num 28.46259  37.021756             39.29434        1355.1573
+5         annual_inc 29.89419   7.879892             37.78732        1116.5008
+6          loan_amnt 32.23478 -19.980667             34.12958         936.6649
+7        installment 32.31427 -19.333453             34.02163        1117.8835
+8     total_bc_limit 32.17642  -1.766777             33.13184        1173.7405
+9  total_bal_ex_mort 31.79295 -13.400367             32.59270        1131.3972
+10              term 18.89198  10.752782             31.61903         299.8828
+```
 ### Return on Investment
 One of the fundamental considerations a bank must consider when deciding whether to approve a loan is whether the loan will provide a solid return on investment (ROI). The last set of analyses I perform for this project considers ROI as a function of a handful of key explanatory variables. First, I consider the distribution of ROI. It exhibits strong negative skew. Because the mean ROI will be heavily influenced by influential low-end outliers (i.e. those with a ROI near -100%), I also examine median ROI.   
 <img src="https://github.com/nrgreenup/loan-default/blob/master/graphs/graph-ROI_density.png" width="500">
@@ -354,3 +372,5 @@ Exploratory analyses brought to light a handful of covariates that are key predi
 Both the logistic regression and random forest classification models perform better than would a model with no information. That said, the covariates in the models presented above only contain characteristics about the loan applicant. Thus, it is important to consider what other information might improve upon these models further. There are two categories of information that would prove valuable here. First, macroeconomic conditions are likely a significant driver of loan default. Default rates, for instance, are certainly higher in times of economic hardship than they are in times of economic prosperity. Thus, analyses that further consider the role of macroeconomic factors beyond the loan applicant's control are likely to perform better than the one presented here. For instance, an ARIMA model of loan default rates with measures of real or perceived national economic health as exogenous predictors (e.g. unemployment rate or consumer confidence index) would shed light on the role of external factors' influence on loan default rates.
 
 Additionally, a better predictive model would consider additional sociodemographic characteristics. Of course, it is unlawful to use certain demographic characteristics (e.g. age, race, gender) as the basis for granting a loan or determining interest rates. Nevertheless, other characteristics might be pertinent. For instance, the above models include the applicant's state of residence. A more refined measure of geographic location, such as zip code, might bring to light other important considerations.
+
+Lastly, I limited the predictor variables in the logistic regression and random forest models to those that I believed had a strong a priori theoretical reason for inclusion in the models. For reasons of computing power, I was intentional in keeping only those variables that I was most confident would be significant in the models. In doing so, it is possible (indeed likely) that I missed important covariates. A more robust predictive algorithm would certainly contain some variables included in the raw data but not in the analytical models presented in this report.
