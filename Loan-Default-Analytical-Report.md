@@ -1,5 +1,3 @@
-# Loan Default Analyses
-
 ## Contents
 _Introductory Information_    
 [Introduction](#introduction)   
